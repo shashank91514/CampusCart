@@ -1,46 +1,68 @@
+
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
-  {
-    // User Name
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-    },
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
 
-    // Email
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-    },
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true
+        },
 
-    // Password
-    password: {
-      type: String,
-      required: true,
-    },
+        password: {
+            type: String,
+            required: true,
+            minlength: 6
+        },
 
-    // College
-    college: {
-      type: String,
-      trim: true,
-    },
+        college: {
+            type: String,
+            required: true,
+            trim: true
+        },
 
-    // Wishlist
-    wishlist: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Product",
-      },
-    ],
-  },
-  {
-    timestamps: true,
-  }
+        course: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        profileImage: {
+            type: String,
+            default: ""
+        },
+
+        // Seller contact number
+        phoneNumber: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        // Seller permission to share phone number
+        isPhoneNumberPublic: {
+            type: Boolean,
+            default: false
+        },
+
+        isEmailVerified: {
+            type: Boolean,
+            default: false
+        }
+    },
+    {
+        timestamps: true
+    }
 );
 
-module.exports = mongoose.model("User", userSchema);
+const User = mongoose.model("User", userSchema);
+
+module.exports = User;

@@ -1,48 +1,56 @@
+
 const express = require("express");
-
-const {
-  createProduct,
-  getProducts,
-  getProductById,
-  getMyProducts,
-  updateProduct,
-  deleteProduct,
-} = require("../controllers/productController");
-
-const protect = require("../middleware/authMiddleware");
-const upload = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
 
-// My products
-router.get("/my-products", protect, getMyProducts);
+// Import product controllers
+const {
+    addProduct,
+    getProducts,
+    getProductDetails,
+    editProduct,
+    removeProduct,
+    getMyListings,
+    markProductAsSold
+} = require("../controllers/ProductController");
 
-// Public
+// Import middleware
+const protect = require("../middleware/authMiddleware");
+const upload = require("../middleware/uploadMiddleware");
+
+// Create a new product with multiple images (Protected)
+router.post(
+    "/",
+    protect,
+    upload.array("images", 5),
+    addProduct
+);
+
+// Get all available products (Public)
 router.get("/", getProducts);
 
-router.get("/:id", getProductById);
+// Get all products of logged-in seller (Protected)
+router.get("/my-listings", protect, getMyListings);
 
-// Protected
-router.post(
-  "/",
-  protect,
-  upload.single("image"),
-  createProduct
+// Mark product as sold (Protected)
+router.patch(
+    "/:id/sold",
+    protect,
+    markProductAsSold
 );
 
-// Edit product
+// Update product details and images (Protected)
 router.put(
-  "/:id",
-  protect,
-  upload.single("image"),
-  updateProduct
+    "/:id",
+    protect,
+    upload.array("images", 5),
+    editProduct
 );
 
-// Delete product
-router.delete(
-  "/:id",
-  protect,
-  deleteProduct
-);
+// Get a single product by ID (Public)
+router.get("/:id", getProductDetails);
+
+// Delete a product (Protected)
+router.delete("/:id", protect, removeProduct);
 
 module.exports = router;

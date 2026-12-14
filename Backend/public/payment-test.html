@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusCart Payment Test</title>
+</head>
+
+<body>
+
+    <h1>CampusCart Razorpay Test</h1>
+
+    <input
+        type="text"
+        id="productId"
+        placeholder="Enter Product ID"
+    />
+
+    <br><br>
+
+    <button onclick="startPayment()">
+        Pay Now
+    </button>
+
+    <p id="message"></p>
+
+    <!-- Razorpay Checkout Script -->
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <script>
+
+        // Start payment process
+        async function startPayment() {
+
+            const productId = document
+                .getElementById("productId")
+                .value.trim();
+
+            const message = document.getElementById("message");
+
+            const token = prompt("Enter your JWT token:");
+
+            // Check required inputs
+            if (!productId || !token) {
+                message.innerText =
+                    "Product ID and JWT token are required.";
+                return;
+            }
+
+            try {
+
+                message.innerText = "Creating payment order...";
+
+                // Create payment order
+                const orderResponse = await fetch(
+                    "/api/payments/create-order",
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${token}`
+                        },
+
+                        body: JSON.stringify({
+                            productId
+                        })
+                    }
+                );
+
+                const orderData = await orderResponse.json();
+
+                if (!orderResponse.ok) {
+                    throw new Error(orderData.message);
+                }
+
+                const order = orderData.order;
+
+                // Razorpay checkout options
+                const options = {
+
+                    key: order.key,
+
+                    amount: order.amount,
+
+                    currency: order.currency,
+
+                    name: "CampusCart",
+
+                    description: "Product Purchase",
+
+                    order_id: order.orderId,
+
+                    // Handle successful payment
+                    handler: async function (response) {
+
+                        try {
+
+                            message.innerText =
+                                "Verifying payment...";
+
+                            // Verify payment on backend
+                            const verifyResponse = await fetch(
+                                "/api/payments/verify-payment",
+                                {
+                                    method: "POST",
+
+                                    headers: {
+                                        "Content-Type": "application/json",
+                                        "Authorization": `Bearer ${token}`
+                                    },
+
+                                    body: JSON.stringify(response)
+                                }
+                            );
+
+                            const verifyData =
+                                await verifyResponse.json();
+
+                            if (!verifyResponse.ok) {
+                                throw new Error(verifyData.message);
+                            }
+
+                            message.innerText = verifyData.message;
+
+                        } catch (error) {
+
+                            message.innerText = error.message;
+
+                        }
+                    },
+
+                    theme: {
+                        color: "#C66B4E"
+                    }
+                };
+
+                // Open Razorpay Checkout
+                const razorpay = new Razorpay(options);
+
+                // Handle failed payment
+                razorpay.on("payment.failed", async function (response) {
+
+                    message.innerText =
+                        "Payment failed. Updating payment record...";
+
+                    try {
+
+                        const failureData = {
+                            razorpay_order_id:
+                                response.error.metadata?.order_id,
+
+                            razorpay_payment_id:
+                                response.error.metadata?.payment_id
+                        };
+
+                        if (
+                            !failureData.razorpay_order_id ||
+                            !failureData.razorpay_payment_id
+                        ) {
+                            throw new Error(
+                                "Payment failure details are missing."
+                            );
+                        }
+
+                        // Notify backend about failed payment
+                        const failedResponse = await fetch(
+                            "/api/payments/payment-failed",
+                            {
+                                method: "POST",
+
+                                headers: {
+                                    "Content-Type": "application/json",
+                                    "Authorization": `Bearer ${token}`
+                                },
+
+                                body: JSON.stringify(failureData)
+                            }
+                        );
+
+                        const failedResult =
+                            await failedResponse.json();
+
+                        if (!failedResponse.ok) {
+                            throw new Error(failedResult.message);
+                        }
+
+                        message.innerText =
+                            failedResult.message;
+
+                    } catch (error) {
+
+                        message.innerText =
+                            "Payment failed, but database update could not be confirmed: " +
+                            error.message;
+
+                    }
+                });
+
+                razorpay.open();
+
+            } catch (error) {
+
+                message.innerText = error.message;
+
+            }
+        }
+
+    </script>
+
+</body>
+
+</html>

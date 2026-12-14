@@ -1,0 +1,27 @@
+
+const Product = require("../models/Product");
+
+// Get relevant products for AI context
+const getProductContext = async (prompt) => {
+    const escapedPrompt = prompt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    // Search products using user's prompt
+    const products = await Product.find({
+        status: "Available",
+        $or: [
+            { title: { $regex: escapedPrompt, $options: "i" } },
+            { description: { $regex: escapedPrompt, $options: "i" } },
+            { category: { $regex: escapedPrompt, $options: "i" } }
+        ]
+    })
+        // Select only required product fields
+        .select("title description price category condition")
+        // Limit results to 5 products
+        .limit(5)
+        .lean();
+
+    // Return products as AI context
+    return products;
+};
+
+module.exports = { getProductContext };

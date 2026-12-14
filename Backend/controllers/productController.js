@@ -1,489 +1,207 @@
-const Product = require("../models/Product");
-const cloudinary = require("../config/cloudinary");
 
-// ===============================
-// Create Product
-// ===============================
-const createProduct = async (req, res) => {
-  try {
-    const {
-      title,
-      price,
-      category,
-      condition,
-      description,
-    } = req.body;
-
-    // Check text fields
-    if (
-      !title ||
-      !price ||
-      !category ||
-      !condition ||
-      !description
-    ) {
-      return res.status(400).json({
-        message: "All fields are required",
-      });
-    }
-
-    // Check image
-    if (!req.file) {
-      return res.status(400).json({
-        message: "Product image is required",
-      });
-    }
-
-    // ===============================
-    // Upload Image to Cloudinary
-    // ===============================
-
-    const uploadResult = await new Promise(
-      (resolve, reject) => {
-        const uploadStream =
-          cloudinary.uploader.upload_stream(
-            {
-              folder: "campuscart/products",
-            },
-            (error, result) => {
-              if (error) {
-                reject(error);
-              } else {
-                resolve(result);
-              }
-            }
-          );
-
-        uploadStream.end(req.file.buffer);
-      }
-    );
-
-    // ===============================
-    // Create Product
-    // ===============================
-
-    const product = await Product.create({
-      title,
-      price,
-      category,
-      condition,
-      description,
-      image: uploadResult.secure_url,
-      seller: req.user.userId,
-    });
-
-    res.status(201).json({
-      message: "Product created successfully",
-      product,
-    });
-
-  } catch (error) {
-    console.error("Create product error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
-};
+const {
+    createProduct,
+    getAllProducts,
+    getProductById,
+    updateProduct,
+    deleteProduct,
+    getMyProducts,
+    markProductAsSold: markProductAsSoldService
+} = require("../services/ProductService");
 
 
-// ===============================
-// Get All Products
-// Search + Filters + Sorting
-// ===============================
-const getProducts = async (req, res) => {
-  try {
-    const {
-      search,
-      category,
-      condition,
-      minPrice,
-      maxPrice,
-      sort,
-    } = req.query;
+// Create a new product with images
+const addProduct = async (req, res, next) => {
+    try {
+        // Get logged-in user's ID
+        const sellerId = req.user._id;
 
-    // ===============================
-    // Build Filter
-    // ===============================
+        // Get product details
+        const productData = req.body || {};
 
-    const filter = {};
+        // Get uploaded images from Multer
+        const imageFiles = req.files || [];
 
-    // Search by title or description
-    if (search) {
-      filter.$or = [
-        {
-          title: {
-            $regex: search,
-            $options: "i",
-          },
-        },
-        {
-          description: {
-            $regex: search,
-            $options: "i",
-          },
-        },
-      ];
-    }
-
-    // ===============================
-    // Category Filter
-    // ===============================
-
-    if (
-      category &&
-      category !== "all"
-    ) {
-      filter.category =
-        category.toLowerCase();
-    }
-
-    // ===============================
-    // Condition Filter
-    // ===============================
-
-    if (
-      condition &&
-      condition !== "all"
-    ) {
-      filter.condition =
-        condition.toLowerCase();
-    }
-
-    // ===============================
-    // Price Filter
-    // ===============================
-
-    if (minPrice || maxPrice) {
-      filter.price = {};
-
-      if (minPrice) {
-        filter.price.$gte =
-          Number(minPrice);
-      }
-
-      if (maxPrice) {
-        filter.price.$lte =
-          Number(maxPrice);
-      }
-    }
-
-    // ===============================
-    // Sorting
-    // ===============================
-
-    let sortOption = {
-      createdAt: -1,
-    };
-
-    // Newest
-    if (sort === "newest") {
-      sortOption = {
-        createdAt: -1,
-      };
-    }
-
-    // Oldest
-    if (sort === "oldest") {
-      sortOption = {
-        createdAt: 1,
-      };
-    }
-
-    // Price Low → High
-    if (sort === "price-low") {
-      sortOption = {
-        price: 1,
-      };
-    }
-
-    // Price High → Low
-    if (sort === "price-high") {
-      sortOption = {
-        price: -1,
-      };
-    }
-
-    // ===============================
-    // Fetch Products
-    // ===============================
-
-    const products = await Product.find(filter)
-      .populate(
-        "seller",
-        "name email college"
-      )
-      .sort(sortOption);
-
-    res.json(products);
-
-  } catch (error) {
-    console.error(
-      "Get products error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
-};
-
-
-// ===============================
-// Get Single Product
-// ===============================
-const getProductById = async (req, res) => {
-  try {
-    const product =
-      await Product.findById(
-        req.params.id
-      ).populate(
-        "seller",
-        "name email college"
-      );
-
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
-    }
-
-    res.json(product);
-
-  } catch (error) {
-    console.error(
-      "Get product error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
-};
-
-
-// ===============================
-// Get My Products
-// ===============================
-const getMyProducts = async (req, res) => {
-  try {
-    const products =
-      await Product.find({
-        seller: req.user.userId,
-      }).sort({
-        createdAt: -1,
-      });
-
-    res.json(products);
-
-  } catch (error) {
-    console.error(
-      "Get my products error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
-};
-
-
-// ===============================
-// Update Product
-// ===============================
-const updateProduct = async (req, res) => {
-  try {
-    const product =
-      await Product.findById(
-        req.params.id
-      );
-
-    // Product doesn't exist
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
-    }
-
-    // ===============================
-    // Check Ownership
-    // ===============================
-
-    if (
-      product.seller.toString() !==
-      req.user.userId
-    ) {
-      return res.status(403).json({
-        message:
-          "You are not allowed to edit this product",
-      });
-    }
-
-    const {
-      title,
-      price,
-      category,
-      condition,
-      description,
-    } = req.body;
-
-    // ===============================
-    // Validate Fields
-    // ===============================
-
-    if (
-      !title ||
-      !price ||
-      !category ||
-      !condition ||
-      !description
-    ) {
-      return res.status(400).json({
-        message: "All fields are required",
-      });
-    }
-
-    // ===============================
-    // Update Text Fields
-    // ===============================
-
-    product.title = title;
-    product.price = price;
-    product.category = category;
-    product.condition = condition;
-    product.description =
-      description;
-
-    // ===============================
-    // Update Image
-    // ===============================
-
-    if (req.file) {
-      const uploadResult =
-        await new Promise(
-          (resolve, reject) => {
-            const uploadStream =
-              cloudinary.uploader.upload_stream(
-                {
-                  folder:
-                    "campuscart/products",
-                },
-                (
-                  error,
-                  result
-                ) => {
-                  if (error) {
-                    reject(error);
-                  } else {
-                    resolve(result);
-                  }
-                }
-              );
-
-            uploadStream.end(
-              req.file.buffer
-            );
-          }
+        // Create product with uploaded images
+        const product = await createProduct(
+            productData,
+            sellerId,
+            imageFiles
         );
 
-      product.image =
-        uploadResult.secure_url;
+        res.status(201).json({
+            success: true,
+            message: "Product created successfully",
+            product
+        });
+
+    } catch (error) {
+        next(error);
     }
-
-    // Save
-    await product.save();
-
-    res.json({
-      message:
-        "Product updated successfully",
-      product,
-    });
-
-  } catch (error) {
-    console.error(
-      "Update product error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
 };
 
 
-// ===============================
-// Delete Product
-// ===============================
-const deleteProduct = async (req, res) => {
-  try {
-    const product =
-      await Product.findById(
-        req.params.id
-      );
+// Get all available products with search, filters, sorting and pagination
+const getProducts = async (req, res, next) => {
+    try {
+        const search = req.query.search || "";
+        const category = req.query.category || "";
+        const minPrice = req.query.minPrice || "";
+        const maxPrice = req.query.maxPrice || "";
+        const sortBy = req.query.sortBy || "newest";
+        const page = req.query.page || 1;
+        const limit = req.query.limit || 10;
 
-    // Product doesn't exist
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
+        const result = await getAllProducts(
+            search,
+            category,
+            minPrice,
+            maxPrice,
+            sortBy,
+            page,
+            limit
+        );
+
+        res.status(200).json({
+            success: true,
+            ...result
+        });
+
+    } catch (error) {
+        next(error);
     }
-
-    // ===============================
-    // Check Ownership
-    // ===============================
-
-    if (
-      product.seller.toString() !==
-      req.user.userId
-    ) {
-      return res.status(403).json({
-        message:
-          "You are not allowed to delete this product",
-      });
-    }
-
-    // Delete
-    await Product.findByIdAndDelete(
-      req.params.id
-    );
-
-    res.json({
-      message:
-        "Product deleted successfully",
-    });
-
-  } catch (error) {
-    console.error(
-      "Delete product error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
 };
 
 
-// ===============================
-// Export
-// ===============================
+// Get a single product by ID
+const getProductDetails = async (req, res, next) => {
+    try {
+        const productId = req.params.id;
 
+        const product = await getProductById(productId);
+
+        res.status(200).json({
+            success: true,
+            product
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Update an existing product with optional new images
+const editProduct = async (req, res, next) => {
+    try {
+        // Get product ID
+        const productId = req.params.id;
+
+        // Get logged-in seller ID
+        const sellerId = req.user._id;
+
+        // Get updated product details
+        const updateData = req.body || {};
+
+        // Get newly uploaded images from Multer
+        const imageFiles = req.files || [];
+
+        // Update product details and images
+        const product = await updateProduct(
+            productId,
+            sellerId,
+            updateData,
+            imageFiles
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Product updated successfully",
+            product
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Delete an existing product
+const removeProduct = async (req, res, next) => {
+    try {
+        const productId = req.params.id;
+        const sellerId = req.user._id;
+
+        const product = await deleteProduct(
+            productId,
+            sellerId
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Product deleted successfully",
+            product
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Mark an existing product as sold
+const markProductAsSold = async (req, res, next) => {
+    try {
+        // Get product ID
+        const productId = req.params.id;
+
+        // Get logged-in seller ID
+        const sellerId = req.user._id;
+
+        // Mark product as sold
+        const product = await markProductAsSoldService(
+            productId,
+            sellerId
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Product marked as sold successfully",
+            product
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Get all products listed by logged-in seller
+const getMyListings = async (req, res, next) => {
+    try {
+        const sellerId = req.user._id;
+
+        const products = await getMyProducts(sellerId);
+
+        res.status(200).json({
+            success: true,
+            count: products.length,
+            products
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Export functions
 module.exports = {
-  createProduct,
-  getProducts,
-  getProductById,
-  getMyProducts,
-  updateProduct,
-  deleteProduct,
+    addProduct,
+    getProducts,
+    getProductDetails,
+    editProduct,
+    removeProduct,
+    markProductAsSold,
+    getMyListings
 };

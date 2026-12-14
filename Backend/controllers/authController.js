@@ -1,119 +1,169 @@
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const User = require("../models/User");
 
-// Register User
-const registerUser = async (req, res) => {
-  try {
-    const { name, email, college, password } = req.body;
+const {
+    registerUser,
+    verifyOTP,
+    loginUser,
+    updateUserProfile,
+    getSellerDetails
+} = require("../services/authService");
 
-    // Check required fields
-    if (!name || !email || !college || !password) {
-      return res.status(400).json({
-        message: "All fields are required",
-      });
+
+// Register controller
+const register = async (req, res, next) => {
+    try {
+
+        // Get registration data
+        const { name, email, password, college, course } = req.body || {};
+
+        // Register user and send OTP
+        const user = await registerUser(
+            name,
+            email,
+            password,
+            college,
+            course
+        );
+
+        // Send response
+        res.status(201).json({
+            success: true,
+            message: "Registration successful. Please check your email for OTP verification.",
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                college: user.college,
+                course: user.course,
+                isEmailVerified: user.isEmailVerified
+            }
+        });
+
+    } catch (error) {
+        next(error);
     }
-
-    // Check if user already exists
-    const existingUser = await User.findOne({ email });
-
-    if (existingUser) {
-      return res.status(400).json({
-        message: "User already exists",
-      });
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Create user
-    const user = await User.create({
-      name,
-      email,
-      college,
-      password: hashedPassword,
-    });
-
-    res.status(201).json({
-      message: "User registered successfully",
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        college: user.college,
-      },
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
 };
 
 
-// Login User
-const loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
+// Verify email OTP controller
+const verifyEmailOTP = async (req, res, next) => {
+    try {
 
-    if (!email || !password) {
-      return res.status(400).json({
-        message: "Email and password are required",
-      });
+        // Get email and OTP from request body
+        const { email, otp } = req.body || {};
+
+        // Verify OTP
+        const result = await verifyOTP(email, otp);
+
+        // Send response
+        res.status(200).json({
+            success: true,
+            message: "Email verified successfully.",
+            user: result
+        });
+
+    } catch (error) {
+        next(error);
     }
-
-    // Find user
-    const user = await User.findOne({ email });
-
-    if (!user) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // Compare password
-    const isPasswordCorrect = await bcrypt.compare(
-      password,
-      user.password
-    );
-
-    if (!isPasswordCorrect) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // Generate JWT
-    const token = jwt.sign(
-      {
-        userId: user._id,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "7d",
-      }
-    );
-
-    res.json({
-      message: "Login successful",
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        college: user.college,
-      },
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
 };
 
+
+// Login controller
+const login = async (req, res, next) => {
+    try {
+
+        // Get login data
+        const { email, password } = req.body || {};
+
+        // Login user
+        const result = await loginUser(email, password);
+
+        // Send response
+        res.status(200).json({
+            success: true,
+            message: "Login successful.",
+            token: result.token,
+            user: result.user
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Get logged-in user profile
+const getMe = async (req, res, next) => {
+    try {
+
+        // Return logged-in user details
+        res.status(200).json({
+            success: true,
+            user: req.user
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Update logged-in user profile
+const updateProfile = async (req, res, next) => {
+    try {
+
+        // Get logged-in user's ID from authentication middleware
+        const userId = req.user._id;
+
+        // Get profile data from request body
+        const updateData = req.body || {};
+
+        // Update user profile
+        const updatedUser = await updateUserProfile(
+            userId,
+            updateData
+        );
+
+        // Send response
+        res.status(200).json({
+            success: true,
+            message: "Profile updated successfully.",
+            user: updatedUser
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Get seller details
+const getSeller = async (req, res, next) => {
+    try {
+
+        // Get seller ID from URL parameters
+        const sellerId = req.params.id;
+
+        // Fetch seller details
+        const seller = await getSellerDetails(sellerId);
+
+        // Send response
+        res.status(200).json({
+            success: true,
+            seller
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// Export controllers
 module.exports = {
-  registerUser,
-  loginUser,
+    register,
+    verifyEmailOTP,
+    login,
+    getMe,
+    updateProfile,
+    getSeller
 };
